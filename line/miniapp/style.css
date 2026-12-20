@@ -128,6 +128,13 @@ button.icon {
 .categories ul .row { padding: 3px 0; }
 .categories ul .bar { opacity: .35; }
 
+/* Transactions: a heading for each day, then a row each: memo over its category, and the amount. */
+.transactions, .transactions ul { list-style: none; margin: 0; padding: 0; }
+.transactions h3 { font-size: 13px; font-weight: normal; color: var(--muted); margin: 16px 0 0; }
+.transactions ul .row { border-bottom: 1px solid var(--border); }
+.transactions small { display: block; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.amount.income { color: var(--accent); }
+
 /* Receipt: the file input is the whole button, so tapping anywhere opens the camera or photos. */
 label.button {
   position: relative;

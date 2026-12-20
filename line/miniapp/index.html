@@ -12,12 +12,13 @@
   <script src="app.js" defer></script>
 </head>
 <body>
-  <!-- One page app: app.js shows the section for the path (line/, line/add/, line/scan/). -->
+  <!-- One page app: app.js shows the section for the path (line/, line/list/, line/add/, line/scan/). -->
   <main>
     <!-- Until the first answer (or the saved copy) brings the data. -->
     <div id="spinner" class="spinner" role="progressbar" aria-busy="true" data-label="loading"></div>
 
-    <section data-page="" hidden>
+    <!-- The pages that show a month: Summary (line/) and Transactions (line/list/). -->
+    <section id="monthView" hidden>
       <div class="month-nav">
         <button id="prev" type="button" class="icon" data-label="prevMonth">‹</button>
         <h1 id="monthName"></h1>
@@ -25,7 +26,7 @@
       </div>
       <!-- While a month not seen before loads. -->
       <div id="monthSpinner" class="spinner small" role="progressbar" aria-busy="true" data-label="loading" hidden></div>
-      <div id="monthBody">
+      <div id="monthBody" hidden>
         <dl>
           <dt data-text="income"></dt><dd id="income"></dd>
           <dt data-text="spent"></dt><dd id="spent"></dd>
@@ -36,6 +37,11 @@
         <!-- A category with subcategories opens to show them. -->
         <ul id="categories" class="categories"></ul>
         <p id="noSpending" class="muted" data-text="noSpending" hidden></p>
+      </div>
+      <div id="listBody" hidden>
+        <!-- A heading for each day, newest first, and that day's transactions. -->
+        <ul id="transactions" class="transactions"></ul>
+        <p id="noTransactions" class="muted" data-text="noTransactions" hidden></p>
       </div>
     </section>
 
@@ -79,6 +85,7 @@
 
   <nav id="tabs" hidden>
     <a href="./" data-nav="" data-text="navSummary"></a>
+    <a href="list/" data-nav="list" data-text="navList"></a>
     <a href="add/" data-nav="add" data-text="navAdd"></a>
     <a href="scan/" data-nav="scan" data-text="navScan"></a>
   </nav>

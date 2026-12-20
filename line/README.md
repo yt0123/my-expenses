@@ -6,11 +6,12 @@
 > copy this repository to your own GitHub account first; it can't be used from
 > this repository as it is.
 
-The book inside LINE, with three tabs:
+The book inside LINE, with four tabs:
 
 | Page | Path | What it shows |
 |---|---|---|
 | Summary | `line/` | A month's income, expenses, savings and left over, and expenses by category (tap one for its subcategories); ‹ › for other months |
+| Transactions | `line/list/` | A month's transactions, newest first under a heading for each day: memo (or category), category and amount; ‹ › for other months |
 | Add | `line/add/` | A form for one transaction: amount, category, account, date and memo |
 | Receipt | `line/scan/` | Take or pick a photo of a receipt; Gemini reads the date, amount and shop into the Add form to check |
 
@@ -35,9 +36,9 @@ LINE app ──opens──▶ mini app page (line/miniapp/, GitHub Pages)
 | Page | `miniapp/index.html`, `app.js`, `style.css` | One page app: signs in with LIFF, shows the page for the path, calls the API |
 | Wording | `miniapp/i18n.js` | The page's texts in English and Japanese, shown in the book's language (the phone's until the first answer). The API sends only error codes. Tests in `line/test/` |
 | Config | `miniapp/config.js` (not in git) | `window.CONFIG = { liffId, apiUrl }`, written by the Pages workflow from repository variables. See `miniapp/config.example.js` |
-| API | `gas/src/Api.gs` | The general web API: the query string `?client=line&action=…` names the client and the action: `init` (dropdown choices, your member name), `add` (one transaction), `summary` (a month's summary) or `scan` (reads a receipt with `gas/src/Receipt.gs`) |
+| API | `gas/src/Api.gs` | The general web API: the query string `?client=line&action=…` names the client and the action: `init` (dropdown choices, your member name), `add` (one transaction), `summary` (a month's summary), `transactions` (a month's transactions) or `scan` (reads a receipt with `gas/src/Receipt.gs`) |
 | LINE client | `gas/src/adapters/Line.gs` | The API's `line` client: checks the ID token with LINE's verify endpoint and finds the caller on the LINE settings tab. Also the *Set up LINE mini app* menu item |
-| Publishing | `.github/workflows/line-miniapp.yml` | Copies `miniapp/` to GitHub Pages, under `/line/`, with a copy of `index.html` in `add/` and `scan/`, on every push that changes it |
+| Publishing | `.github/workflows/line-miniapp.yml` | Copies `miniapp/` to GitHub Pages, under `/line/`, with a copy of `index.html` in `list/`, `add/` and `scan/`, on every push that changes it |
 
 **Who can use it.** Every request carries the ID token LINE gave the page. The
 script asks LINE to confirm it was issued for your channel and has not expired,
@@ -143,5 +144,5 @@ app for your local URL or test on the published page.
 | Google's "page not found" at the API URL | `LINE_API_URL` is the Web app URL from *Deploy → Manage deployments* (an active deployment, *Who has access: Anyone*), then run the workflow again |
 | "Something went wrong" | *Executions* in the Apps Script editor shows the error of `doPost` |
 | "Receipt reading is not set up" | Save the Gemini API key with *App → Import receipts…* in the sheet (step 7) |
-| `line/add/` or `line/scan/` shows a 404 | Run the workflow again: those folders are made by it |
+| `line/list/`, `line/add/` or `line/scan/` shows a 404 | Run the workflow again: those folders are made by it |
 | An old version answers | Deploy a new version of the web app (see *After changing the code*) |

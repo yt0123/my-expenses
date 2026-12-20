@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 const EXPORTED = [
   // Api.gs
-  'apiClients_', 'handleApi_', 'apiEntry_', 'summarizeMonth_',
+  'apiClients_', 'handleApi_', 'apiEntry_', 'summarizeMonth_', 'monthTransactions_', 'isMonthKey_',
   // DataTabs.gs
   'CURRENCIES', 'TX', 'RC', 'RC_COLS', 'CATEGORY_LIST_COL', 'PLAN_SUMMARY_COL',
   'categoryTypeCheckFormula_', 'planSummaryFormulas_', 'subcategoryCheckFormula_',

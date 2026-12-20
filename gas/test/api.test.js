@@ -79,3 +79,39 @@ test('summarizeMonth_ adds up one month per category type and per expense catego
     ],
   });
 });
+
+test('isMonthKey_ takes yyyy-mm only', () => {
+  assert.ok(gas.isMonthKey_('2026-12'));
+  ['2026-13', '2026-1', '2026-12-01', '', undefined, null].forEach((key) => assert.ok(!gas.isMonthKey_(key), String(key)));
+});
+
+test('monthTransactions_ lists one month newest first, later rows first on the same day', () => {
+  const labels = gas.MESSAGES.en.categoryType;
+  const row = (date, amount, kind, category, memo) => {
+    const r = new Array(gas.TX.KIND).fill('');
+    r[gas.TX.DATE - 1] = date;
+    r[gas.TX.AMOUNT - 1] = amount;
+    r[gas.TX.MONTH - 1] = date.slice(0, 7);
+    r[gas.TX.KIND - 1] = kind;
+    r[gas.TX.CATEGORY - 1] = category;
+    r[gas.TX.SUBCATEGORY - 1] = category === 'Food' ? 'Groceries' : '';
+    r[gas.TX.ACCOUNT - 1] = 'Cash';
+    r[gas.TX.PAID_BY - 1] = 'Alex';
+    r[gas.TX.MEMO - 1] = memo || '';
+    return r;
+  };
+  const rows = [
+    row('2026-12-03', 12.5, 'Expense', 'Food', 'first'), row('2026-11-30', 99, 'Expense', 'Fun'),
+    row('2026-12-25', 5000, 'Income', 'Salary'), row('2026-12-03', 4, 'Expense', 'Food', 'second'),
+    row('2026-12-10', 8, '', 'Typo'),
+  ];
+  const list = plain(gas.monthTransactions_(rows, '2026-12', labels, (date) => date));
+  assert.deepEqual(list.map((t) => [t.date, t.amount, t.type]), [
+    ['2026-12-25', 5000, 'income'], ['2026-12-10', 8, ''], ['2026-12-03', 4, 'expense'], ['2026-12-03', 12.5, 'expense'],
+  ]);
+  assert.deepEqual(list[2], {
+    date: '2026-12-03', amount: 4, type: 'expense', category: 'Food', subcategory: 'Groceries',
+    account: 'Cash', paidBy: 'Alex', memo: 'second',
+  });
+  assert.deepEqual(gas.monthTransactions_(rows, '2027-01', labels, (date) => date).length, 0);
+});

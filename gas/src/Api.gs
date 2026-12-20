@@ -9,6 +9,7 @@
  *   init                                → the form's choices, the member, the currency, today
  *   add     { entry }                   → adds a transaction
  *   summary { month: 'yyyy-mm' }        → that month's summary
+ *   transactions { month: 'yyyy-mm' }   → that month's transactions, newest first
  *   scan    { data, mimeType, account } → a receipt read by Gemini (Receipt.gs)
  * The clients are apiClients_(); each lives in adapters/ (the LINE mini app,
  * client=line: adapters/Line.gs).
@@ -36,6 +37,7 @@ function apiActions_() {
     init: (ctx, caller) => apiInit_(ctx, caller.member),
     add: (ctx, caller, body, client) => apiAdd_(ctx, client.source, caller.member, body.entry || {}),
     summary: (ctx, caller, body) => apiSummary_(ctx, body.month),
+    transactions: (ctx, caller, body) => apiTransactions_(ctx, body.month),
     scan: (ctx, caller, body) => apiScan_(ctx, body),
   };
 }
@@ -100,8 +102,16 @@ function apiAdd_(ctx, source, member, input) {
 
 /** The summary of month `key` ('yyyy-mm'). */
 function apiSummary_(ctx, key) {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(key))) return { ok: false, error: 'INVALID' };
-  return { ok: true, month: monthSummary_(ctx, key) };
+  if (!isMonthKey_(key)) return { ok: false, error: 'INVALID' };
+  return { ok: true, month: Object.assign({ key }, summarizeMonth_(transactionRows_(ctx), key, ctx.m.categoryType)) };
+}
+
+/** The transactions of month `key` ('yyyy-mm'), see monthTransactions_. */
+function apiTransactions_(ctx, key) {
+  if (!isMonthKey_(key)) return { ok: false, error: 'INVALID' };
+  const dayOf = (date) => (Object.prototype.toString.call(date) === '[object Date]'
+    ? Utilities.formatDate(date, ctx.tz, 'yyyy-MM-dd') : String(date));
+  return { ok: true, key, transactions: monthTransactions_(transactionRows_(ctx), key, ctx.m.categoryType, dayOf) };
 }
 
 /** A receipt photo or PDF (base64 `data`) read for the form, see readReceipt_. */
@@ -124,16 +134,20 @@ function apiVocab_(ctx) {
   };
 }
 
-/** Month `key` summed up (see summarizeMonth_), read after pending writes land. */
-function monthSummary_(ctx, key) {
+/** Transactions rows (columns A..L), read after pending writes land. */
+function transactionRows_(ctx) {
   SpreadsheetApp.flush();
   const tx = ctx.sheet('transactions');
   const last = tx.getLastRow();
-  const rows = last < 2 ? [] : tx.getRange(2, 1, last - 1, TX.KIND).getValues();
-  return Object.assign({ key }, summarizeMonth_(rows, key, ctx.m.categoryType));
+  return last < 2 ? [] : tx.getRange(2, 1, last - 1, TX.KIND).getValues();
 }
 
 // ---------------------------------------------------------------- pure parts (tested)
+
+/** Whether `key` is a month as 'yyyy-mm'. */
+function isMonthKey_(key) {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(key));
+}
 
 /** `object[key]` if it is the object's own (so 'constructor' and the like name nothing), else undefined. */
 function ownValue_(object, key) {
@@ -189,4 +203,33 @@ function summarizeMonth_(rows, key, labels) {
     return { category, amount: subcategories.reduce((sum, s) => sum + s.amount, 0), subcategories };
   }).sort(largestFirst);
   return Object.assign(totals, { categories });
+}
+
+/**
+ * Transactions rows (columns A..L) of month `key`, newest first (by date, then
+ * by row, later rows first), as [{ date ('yyyy-mm-dd'), amount, type ('income'
+ * | 'expense' | 'savings', or '' when the category has none), category,
+ * subcategory, account, paidBy, memo }]. `labels` is m.categoryType;
+ * `dayOf(date)` gives a Date's 'yyyy-mm-dd' in the book's time zone.
+ */
+function monthTransactions_(rows, key, labels, dayOf) {
+  const text = (row, col) => String(row[col - 1]);
+  return rows
+    .map((row, i) => ({ row, i }))
+    .filter(({ row }) => row[TX.MONTH - 1] === key)
+    .map(({ row, i }) => ({
+      i,
+      entry: {
+        date: dayOf(row[TX.DATE - 1]),
+        amount: Number(row[TX.AMOUNT - 1]) || 0,
+        type: codeOf_(labels, row[TX.KIND - 1]) || '',
+        category: text(row, TX.CATEGORY),
+        subcategory: text(row, TX.SUBCATEGORY),
+        account: text(row, TX.ACCOUNT),
+        paidBy: text(row, TX.PAID_BY),
+        memo: text(row, TX.MEMO),
+      },
+    }))
+    .sort((a, b) => (a.entry.date === b.entry.date ? b.i - a.i : a.entry.date < b.entry.date ? 1 : -1))
+    .map(({ entry }) => entry);
 }

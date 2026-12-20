@@ -1,5 +1,5 @@
-// LINE mini app: the book's monthly summary, a form that adds a transaction,
-// and receipt reading, through the Apps Script API (gas/src/Api.gs). Every
+// LINE mini app: the book's monthly summary, a month's transactions, a form
+// that adds a transaction, and receipt reading, through the Apps Script API (gas/src/Api.gs). Every
 // request carries LINE's ID token, which the API verifies with LINE before it
 // reads or writes anything. The wording is in i18n.js (MESSAGES), in the
 // book's language (`lang` from `init`); before the first answer, the phone's.
@@ -11,8 +11,8 @@
 //
 // Apps Script takes a few seconds to start, so the page shows at once from the
 // last `init` answer and this month's summary saved on the phone (see CACHE),
-// and refreshes when the new answers arrive. On the summary, `init` and
-// `summary` are asked for at the same time. Adding and reading wait until
+// and refreshes when the new answers arrive. On the summary and transactions
+// pages, `init` and that month's answer are asked for at the same time. Adding and reading wait until
 // LINE login and `init` are done.
 
 /* global liff, CONFIG, MESSAGES, errorKey */
@@ -30,7 +30,16 @@ fetch(CONFIG.apiUrl, { method: 'POST', body: '{}' }).catch(() => {});
 const CACHE = { key: 'myExpenses.init', version: 5, maxAge: 30 * 24 * 60 * 60 * 1000 };
 
 /** The pages by path under line/ ('' is the summary). The Pages workflow makes a folder for each other one. */
-const PAGES = ['', 'add', 'scan'];
+const PAGES = ['', 'list', 'add', 'scan'];
+/**
+ * The pages that show a month (with ‹ month ›), by path: the API action that
+ * answers for a month, where the answers are kept in `state` by 'yyyy-mm',
+ * and what to keep of an answer.
+ */
+const MONTH_PAGES = {
+  '': { action: 'summary', store: 'months', read: (result) => result.month },
+  list: { action: 'transactions', store: 'lists', read: (result) => result.transactions },
+};
 /** line/ itself: on a page's folder, its <base href="../"> points there. */
 const ROOT = new URL('.', document.baseURI);
 /** Photos are shrunk to about this many pixels: small print stays readable, uploads stay small. */
@@ -41,7 +50,8 @@ const state = {
   text: null, lang: '', currency: 'JPY', init: null, ready: false, error: '',
   page: pageOf(location), shown: false,
   months: {}, // summaries by 'yyyy-mm'
-  loading: {}, // summary requests not answered yet, by 'yyyy-mm'
+  lists: {}, // transactions by 'yyyy-mm'
+  loading: { '': {}, list: {} }, // requests not answered yet, by page (MONTH_PAGES) and 'yyyy-mm'
   open: new Set(), // categories opened to show their subcategories
   current: localToday().slice(0, 7), // this month, 'yyyy-mm'
   month: localToday().slice(0, 7), // the month the summary shows
@@ -108,6 +118,8 @@ function show(page) {
   document.querySelectorAll('[data-page]').forEach((el) => {
     el.hidden = !state.shown || el.dataset.page !== page;
   });
+  $('monthView').hidden = !state.shown || !(page in MONTH_PAGES);
+  showMonth();
   $('tabs').hidden = !state.shown;
   document.querySelectorAll('[data-nav]').forEach((a) => {
     if (a.dataset.nav === page) a.setAttribute('aria-current', 'page');
@@ -193,19 +205,58 @@ function failed(result, err) {
   }
 }
 
-// ---------------------------------------------------------------- summary
+// ---------------------------------------------------------------- months
 
-/** The summary of state.month; a spinner while a month not loaded before is on its way. */
+/** state.month on the page on screen, if it shows months; a spinner while a month not loaded before is on its way. */
 function showMonth() {
+  const page = MONTH_PAGES[state.page];
+  if (!page) return;
   const key = state.month;
-  const month = state.months[key];
+  const data = state[page.store][key];
   const [year, m] = key.split('-').map(Number);
   $('monthName').textContent =
     new Intl.DateTimeFormat(locale(), { year: 'numeric', month: 'long' }).format(new Date(year, m - 1, 1));
   $('next').disabled = key >= state.current;
-  $('monthSpinner').hidden = !!month || !state.loading[key];
-  $('monthBody').hidden = !month;
-  if (!month) return;
+  $('monthSpinner').hidden = !!data || !state.loading[state.page][key];
+  $('monthBody').hidden = state.page !== '' || !data;
+  $('listBody').hidden = state.page !== 'list' || !data;
+  if (!data) return;
+  if (state.page === '') showSummary(data);
+  else showList(data);
+}
+
+/** Asks the API for month `key` of `page` (MONTH_PAGES), keeps it and shows it if it is on screen. */
+async function loadMonth(page, key) {
+  const { action, store, read } = MONTH_PAGES[page];
+  state.loading[page][key] = (state.loading[page][key] || 0) + 1;
+  try {
+    const result = await call(action, { month: key });
+    if (!result.ok) return failed(result);
+    state[store][key] = read(result);
+    if (page === '' && key === state.current) saveCache();
+  } catch (err) {
+    failed(null, err);
+  } finally {
+    state.loading[page][key]--;
+    if (state.page === page && state.month === key) showMonth();
+  }
+}
+
+/** Shows month `key` on the page on screen: at once if it was loaded before, then up to date from the API. */
+async function openMonth(key) {
+  const page = state.page;
+  state.month = key;
+  state.loading[page][key] = (state.loading[page][key] || 0) + 1; // the spinner shows while LINE login finishes too
+  showMonth();
+  await started;
+  state.loading[page][key]--;
+  if (state.ready) await loadMonth(page, key);
+  else showMonth();
+}
+
+// ---------------------------------------------------------------- summary
+
+function showSummary(month) {
   $('income').textContent = money(month.income);
   $('spent').textContent = money(month.expense);
   $('savings').textContent = money(month.savings);
@@ -264,31 +315,48 @@ function amountRow(label, amount, top) {
   return row;
 }
 
-/** Asks the API for month `key`'s summary, keeps it and shows it if that month is on screen. */
-async function loadMonth(key) {
-  state.loading[key] = (state.loading[key] || 0) + 1;
-  try {
-    const result = await call('summary', { month: key });
-    if (!result.ok) return failed(result);
-    state.months[key] = result.month;
-    if (key === state.current) saveCache();
-  } catch (err) {
-    failed(null, err);
-  } finally {
-    state.loading[key]--;
-    if (state.month === key) showMonth();
-  }
+// ---------------------------------------------------------------- transactions
+
+/** A month's transactions (newest first, from the API) under a heading for each day. */
+function showList(transactions) {
+  const days = [];
+  transactions.forEach((t) => {
+    const day = days[days.length - 1];
+    if (day && day.date === t.date) day.items.push(t);
+    else days.push({ date: t.date, items: [t] });
+  });
+  const dayName = new Intl.DateTimeFormat(locale(), { month: 'short', day: 'numeric', weekday: 'short' });
+  $('transactions').replaceChildren(...days.map(({ date, items }) => {
+    const li = document.createElement('li');
+    const heading = document.createElement('h3');
+    const [year, month, day] = date.split('-').map(Number);
+    heading.textContent = year && month && day ? dayName.format(new Date(year, month - 1, day)) : date;
+    const list = document.createElement('ul');
+    list.replaceChildren(...items.map(transactionItem));
+    li.append(heading, list);
+    return li;
+  }));
+  $('noTransactions').hidden = transactions.length > 0;
 }
 
-/** Shows month `key`: at once if it was loaded before, then up to date from the API. */
-async function openMonth(key) {
-  state.month = key;
-  state.loading[key] = (state.loading[key] || 0) + 1; // the spinner shows while LINE login finishes too
-  showMonth();
-  await started;
-  state.loading[key]--;
-  if (state.ready) await loadMonth(key);
-  else showMonth();
+/** One transaction: its memo over its category (or the category alone), and the amount. */
+function transactionItem(t) {
+  const li = document.createElement('li');
+  li.className = 'row';
+  const category = [t.category, t.subcategory].filter(Boolean).join(' / ') || state.text.noCategory;
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.textContent = t.memo || category;
+  if (t.memo) {
+    const detail = document.createElement('small');
+    detail.textContent = category;
+    name.appendChild(detail);
+  }
+  const figure = document.createElement('span');
+  figure.className = `amount ${t.type}`;
+  figure.textContent = money(t.amount);
+  li.append(name, figure);
+  return li;
 }
 
 // ---------------------------------------------------------------- start
@@ -300,7 +368,6 @@ function showApp(init) {
   fill($('category'), init.categories.map((c) => [c, c]));
   fill($('account'), [['', state.text.none]].concat(init.accounts.map((a) => [a, a])));
   if (!$('date').dataset.edited) $('date').value = init.today;
-  showMonth();
   const first = !state.shown;
   state.shown = true;
   show(state.page);
@@ -324,7 +391,7 @@ async function start() {
   }
   // Not awaited: it arrives about when `init` does. A failure (e.g. not a
   // member) shows the same error `init` gets.
-  if (state.page === '') loadMonth(state.month);
+  if (state.page in MONTH_PAGES) loadMonth(state.page, state.month);
   const result = await call('init');
   if (!result.ok) {
     clearCache();
@@ -416,11 +483,11 @@ $('tabs').addEventListener('click', (event) => {
   if (!link) return;
   event.preventDefault();
   go(link.dataset.nav);
-  if (link.dataset.nav === '') openMonth(state.month); // brings this month up to date
+  if (link.dataset.nav in MONTH_PAGES) openMonth(state.month); // brings the month up to date
 });
 window.addEventListener('popstate', () => {
   show(pageOf(location));
-  if (state.page === '') openMonth(state.month);
+  if (state.page in MONTH_PAGES) openMonth(state.month);
 });
 
 $('prev').addEventListener('click', () => openMonth(shiftMonth(state.month, -1)));

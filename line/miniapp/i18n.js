@@ -9,6 +9,7 @@ const MESSAGES = {
   en: {
     app: 'My Expenses',
     navSummary: 'Summary',
+    navList: 'Transactions',
     navAdd: 'Add',
     navScan: 'Receipt',
     title: 'Add a transaction',
@@ -32,6 +33,7 @@ const MESSAGES = {
     noCategory: '(no category)',
     noSubcategory: '(no subcategory)',
     noSpending: 'No expenses this month.',
+    noTransactions: 'No transactions this month.',
     scanTitle: 'Read a receipt',
     scanHint: 'Take or pick a photo of a receipt. The date, amount and shop are read and filled in on the transaction form.',
     pickPhoto: 'Take or pick a receipt photo',
@@ -50,6 +52,7 @@ const MESSAGES = {
   ja: {
     app: 'My 家計簿',
     navSummary: '集計',
+    navList: '明細',
     navAdd: '入力',
     navScan: 'レシート',
     title: '取引明細の入力',
@@ -73,6 +76,7 @@ const MESSAGES = {
     noCategory: '（カテゴリなし）',
     noSubcategory: '（サブカテゴリなし）',
     noSpending: 'この月の支出はありません。',
+    noTransactions: 'この月の取引はありません。',
     scanTitle: 'レシートの読み取り',
     scanHint: 'レシートを撮影、または写真を選択してください。日付・金額・店名を読み取り、取引明細の入力欄に自動入力します。',
     pickPhoto: 'レシートを撮影・選択',
