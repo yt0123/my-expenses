@@ -209,7 +209,10 @@ function summarizeMonth_(rows, key, labels) {
  * Transactions rows (columns A..L) of month `key`, newest first (by date, then
  * by row, later rows first), as [{ date ('yyyy-mm-dd'), amount, type ('income'
  * | 'expense' | 'savings', or '' when the category has none), category,
- * subcategory, account, paidBy, memo }]. `labels` is m.categoryType;
+ * subcategory, account, paidBy, memo, recurring, unconfirmed }]. `recurring`
+ * is true for a row posted from the Recurring tab (it has a Recurring ID);
+ * `unconfirmed` for a recurring row whose Confirmed box is unticked: its
+ * amount is an estimate. `labels` is m.categoryType;
  * `dayOf(date)` gives a Date's 'yyyy-mm-dd' in the book's time zone.
  */
 function monthTransactions_(rows, key, labels, dayOf) {
@@ -228,6 +231,8 @@ function monthTransactions_(rows, key, labels, dayOf) {
         account: text(row, TX.ACCOUNT),
         paidBy: text(row, TX.PAID_BY),
         memo: text(row, TX.MEMO),
+        recurring: text(row, TX.RECURRING_ID) !== '',
+        unconfirmed: row[TX.CONFIRMED - 1] === false,
       },
     }))
     .sort((a, b) => (a.entry.date === b.entry.date ? b.i - a.i : a.entry.date < b.entry.date ? 1 : -1))

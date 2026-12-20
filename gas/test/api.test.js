@@ -98,20 +98,27 @@ test('monthTransactions_ lists one month newest first, later rows first on the s
     r[gas.TX.ACCOUNT - 1] = 'Cash';
     r[gas.TX.PAID_BY - 1] = 'Alex';
     r[gas.TX.MEMO - 1] = memo || '';
+    r[gas.TX.CONFIRMED - 1] = memo === 'estimate' ? false : memo === 'bill' ? true : '';
+    r[gas.TX.RECURRING_ID - 1] = memo === 'estimate' ? 7 : memo === 'bill' ? 8 : '';
     return r;
   };
   const rows = [
     row('2026-12-03', 12.5, 'Expense', 'Food', 'first'), row('2026-11-30', 99, 'Expense', 'Fun'),
     row('2026-12-25', 5000, 'Income', 'Salary'), row('2026-12-03', 4, 'Expense', 'Food', 'second'),
-    row('2026-12-10', 8, '', 'Typo'),
+    row('2026-12-10', 8, '', 'Typo'), row('2026-12-01', 80, 'Expense', 'Utilities', 'estimate'),
+    row('2026-12-01', 50, 'Expense', 'Utilities', 'bill'),
   ];
   const list = plain(gas.monthTransactions_(rows, '2026-12', labels, (date) => date));
   assert.deepEqual(list.map((t) => [t.date, t.amount, t.type]), [
     ['2026-12-25', 5000, 'income'], ['2026-12-10', 8, ''], ['2026-12-03', 4, 'expense'], ['2026-12-03', 12.5, 'expense'],
+    ['2026-12-01', 50, 'expense'], ['2026-12-01', 80, 'expense'],
   ]);
+  // Only an unticked Confirmed box is unconfirmed: a ticked one, or a row that is not recurring, is not.
+  assert.deepEqual(list.map((t) => t.unconfirmed), [false, false, false, false, false, true]);
+  assert.deepEqual(list.map((t) => t.recurring), [false, false, false, false, true, true]);
   assert.deepEqual(list[2], {
     date: '2026-12-03', amount: 4, type: 'expense', category: 'Food', subcategory: 'Groceries',
-    account: 'Cash', paidBy: 'Alex', memo: 'second',
+    account: 'Cash', paidBy: 'Alex', memo: 'second', recurring: false, unconfirmed: false,
   });
   assert.deepEqual(gas.monthTransactions_(rows, '2027-01', labels, (date) => date).length, 0);
 });

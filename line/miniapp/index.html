@@ -12,12 +12,17 @@
   <script src="app.js" defer></script>
 </head>
 <body>
-  <!-- One page app: app.js shows the section for the path (line/, line/list/, line/add/, line/scan/). -->
+  <!-- One page app: app.js shows the section for the path (line/, line/summary/, line/list/, line/add/, line/scan/). -->
   <main>
     <!-- Until the first answer (or the saved copy) brings the data. -->
     <div id="spinner" class="spinner" role="progressbar" aria-busy="true" data-label="loading"></div>
 
-    <!-- The pages that show a month: Summary (line/) and Transactions (line/list/). -->
+    <!-- The top page (line/): the app's name; the tabs lead on. -->
+    <section data-page="" class="home" hidden>
+      <h1 data-text="app"></h1>
+    </section>
+
+    <!-- The pages that show a month: Summary (line/summary/) and Transactions (line/list/). -->
     <section id="monthView" hidden>
       <div class="month-nav">
         <button id="prev" type="button" class="icon" data-label="prevMonth">‹</button>
@@ -39,6 +44,11 @@
         <p id="noSpending" class="muted" data-text="noSpending" hidden></p>
       </div>
       <div id="listBody" hidden>
+        <!-- Which transactions show: day-to-day ones (the default) or recurring ones. -->
+        <div id="kinds" class="segmented" role="group">
+          <button type="button" data-kind="other" data-text="kindOther" aria-pressed="true"></button>
+          <button type="button" data-kind="recurring" data-text="kindRecurring" aria-pressed="false"></button>
+        </div>
         <!-- A heading for each day, newest first, and that day's transactions. -->
         <ul id="transactions" class="transactions"></ul>
         <p id="noTransactions" class="muted" data-text="noTransactions" hidden></p>
@@ -84,7 +94,7 @@
   </main>
 
   <nav id="tabs" hidden>
-    <a href="./" data-nav="" data-text="navSummary"></a>
+    <a href="summary/" data-nav="summary" data-text="navSummary"></a>
     <a href="list/" data-nav="list" data-text="navList"></a>
     <a href="add/" data-nav="add" data-text="navAdd"></a>
     <a href="scan/" data-nav="scan" data-text="navScan"></a>

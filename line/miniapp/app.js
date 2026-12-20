@@ -7,7 +7,9 @@
 // One page app: the path picks the section (PAGES), and the tabs switch
 // sections without loading the page again. The Pages workflow puts a copy of
 // index.html in each page's folder (with <base href="../">), so a page's own
-// URL, e.g. https://miniapp.line.me/<LIFF ID>/add, opens it directly.
+// URL, e.g. https://miniapp.line.me/<LIFF ID>/add, opens it directly. line/
+// itself is the top page: the app's name and the tabs, shown at once, without
+// waiting for any answer.
 //
 // Apps Script takes a few seconds to start, so the page shows at once from the
 // last `init` answer and this month's summary saved on the phone (see CACHE),
@@ -29,19 +31,25 @@ fetch(CONFIG.apiUrl, { method: 'POST', body: '{}' }).catch(() => {});
  */
 const CACHE = { key: 'myExpenses.init', version: 5, maxAge: 30 * 24 * 60 * 60 * 1000 };
 
-/** The pages by path under line/ ('' is the summary). The Pages workflow makes a folder for each other one. */
-const PAGES = ['', 'list', 'add', 'scan'];
+/** The pages by path under line/ ('' is the top page). The Pages workflow makes a folder for each other one. */
+const PAGES = ['', 'summary', 'list', 'add', 'scan'];
 /**
  * The pages that show a month (with ‹ month ›), by path: the API action that
  * answers for a month, where the answers are kept in `state` by 'yyyy-mm',
  * and what to keep of an answer.
  */
 const MONTH_PAGES = {
-  '': { action: 'summary', store: 'months', read: (result) => result.month },
+  summary: { action: 'summary', store: 'months', read: (result) => result.month },
   list: { action: 'transactions', store: 'lists', read: (result) => result.transactions },
 };
 /** line/ itself: on a page's folder, its <base href="../"> points there. */
 const ROOT = new URL('.', document.baseURI);
+/**
+ * Opened from a page's link, e.g. https://miniapp.line.me/<LIFF ID>/add, LINE
+ * loads line/?liff.state=%2Fadd and liff.init() moves on to line/add/. Until
+ * then only the spinner shows, so the top page does not flash first.
+ */
+const MOVING = /[^/]/.test((new URLSearchParams(location.search).get('liff.state') || '').split(/[?#]/)[0]);
 /** Photos are shrunk to about this many pixels: small print stays readable, uploads stay small. */
 const MAX_PIXELS = 4000000;
 
@@ -51,8 +59,9 @@ const state = {
   page: pageOf(location), shown: false,
   months: {}, // summaries by 'yyyy-mm'
   lists: {}, // transactions by 'yyyy-mm'
-  loading: { '': {}, list: {} }, // requests not answered yet, by page (MONTH_PAGES) and 'yyyy-mm'
+  loading: { summary: {}, list: {} }, // requests not answered yet, by page (MONTH_PAGES) and 'yyyy-mm'
   open: new Set(), // categories opened to show their subcategories
+  recurring: false, // the transactions page shows recurring rows instead of the others
   current: localToday().slice(0, 7), // this month, 'yyyy-mm'
   month: localToday().slice(0, 7), // the month the summary shows
   scanned: false, // the form holds a read receipt
@@ -111,16 +120,21 @@ function urlOf(page) {
   return new URL(page ? `${page}/` : '', ROOT).href;
 }
 
-/** Shows `page`'s section and marks its tab; nothing but the spinner shows until there is data for it. */
+/**
+ * Shows `page`'s section and marks its tab; nothing but the spinner shows
+ * until there is data for it (the top page needs none) or while LIFF moves on
+ * to another page (MOVING).
+ */
 function show(page) {
   state.page = page;
-  $('spinner').hidden = state.shown;
+  const visible = !MOVING && (state.shown || page === '');
+  $('spinner').hidden = visible;
   document.querySelectorAll('[data-page]').forEach((el) => {
-    el.hidden = !state.shown || el.dataset.page !== page;
+    el.hidden = !visible || el.dataset.page !== page;
   });
-  $('monthView').hidden = !state.shown || !(page in MONTH_PAGES);
+  $('monthView').hidden = !visible || !(page in MONTH_PAGES);
   showMonth();
-  $('tabs').hidden = !state.shown;
+  $('tabs').hidden = !visible;
   document.querySelectorAll('[data-nav]').forEach((a) => {
     if (a.dataset.nav === page) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -218,10 +232,10 @@ function showMonth() {
     new Intl.DateTimeFormat(locale(), { year: 'numeric', month: 'long' }).format(new Date(year, m - 1, 1));
   $('next').disabled = key >= state.current;
   $('monthSpinner').hidden = !!data || !state.loading[state.page][key];
-  $('monthBody').hidden = state.page !== '' || !data;
+  $('monthBody').hidden = state.page !== 'summary' || !data;
   $('listBody').hidden = state.page !== 'list' || !data;
   if (!data) return;
-  if (state.page === '') showSummary(data);
+  if (state.page === 'summary') showSummary(data);
   else showList(data);
 }
 
@@ -233,7 +247,7 @@ async function loadMonth(page, key) {
     const result = await call(action, { month: key });
     if (!result.ok) return failed(result);
     state[store][key] = read(result);
-    if (page === '' && key === state.current) saveCache();
+    if (page === 'summary' && key === state.current) saveCache();
   } catch (err) {
     failed(null, err);
   } finally {
@@ -317,8 +331,15 @@ function amountRow(label, amount, top) {
 
 // ---------------------------------------------------------------- transactions
 
-/** A month's transactions (newest first, from the API) under a heading for each day. */
-function showList(transactions) {
+/**
+ * A month's transactions (newest first, from the API) under a heading for
+ * each day: the recurring ones or the others, as the switch above says.
+ */
+function showList(all) {
+  document.querySelectorAll('[data-kind]').forEach((button) => {
+    button.setAttribute('aria-pressed', String((button.dataset.kind === 'recurring') === state.recurring));
+  });
+  const transactions = all.filter((t) => !!t.recurring === state.recurring);
   const days = [];
   transactions.forEach((t) => {
     const day = days[days.length - 1];
@@ -339,7 +360,7 @@ function showList(transactions) {
   $('noTransactions').hidden = transactions.length > 0;
 }
 
-/** One transaction: its memo over its category (or the category alone), and the amount. */
+/** One transaction: its memo over its category (or the category alone), and the amount; an estimate is marked unconfirmed. */
 function transactionItem(t) {
   const li = document.createElement('li');
   li.className = 'row';
@@ -347,13 +368,19 @@ function transactionItem(t) {
   const name = document.createElement('span');
   name.className = 'name';
   name.textContent = t.memo || category;
+  if (t.unconfirmed) {
+    const badge = document.createElement('span');
+    badge.className = 'badge';
+    badge.textContent = state.text.unconfirmed;
+    name.appendChild(badge);
+  }
   if (t.memo) {
     const detail = document.createElement('small');
     detail.textContent = category;
     name.appendChild(detail);
   }
   const figure = document.createElement('span');
-  figure.className = `amount ${t.type}`;
+  figure.className = `amount ${t.unconfirmed ? 'unconfirmed' : t.type}`;
   figure.textContent = money(t.amount);
   li.append(name, figure);
   return li;
@@ -385,6 +412,7 @@ async function start() {
   // Opened as https://miniapp.line.me/<LIFF ID>/<page>, LIFF starts on line/
   // and moves on to the page here (loading it again).
   await liff.init({ liffId: CONFIG.liffId });
+  if (MOVING) return; // the page is loading again as the one asked for
   if (!liff.isLoggedIn()) {
     liff.login(); // comes back to this page signed in
     return;
@@ -406,6 +434,7 @@ async function start() {
 }
 
 setLang(navigator.language.slice(0, 2)); // until `init` (or the saved copy) says the book's
+show(state.page); // the top page at once; the spinner elsewhere
 
 const started = start().catch((err) => {
   console.error(err);
@@ -488,6 +517,13 @@ $('tabs').addEventListener('click', (event) => {
 window.addEventListener('popstate', () => {
   show(pageOf(location));
   if (state.page in MONTH_PAGES) openMonth(state.month);
+});
+
+$('kinds').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-kind]');
+  if (!button) return;
+  state.recurring = button.dataset.kind === 'recurring';
+  showMonth();
 });
 
 $('prev').addEventListener('click', () => openMonth(shiftMonth(state.month, -1)));

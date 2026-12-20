@@ -5,7 +5,7 @@
 # (Settings → Secrets and variables → Actions → Variables), so those stay out
 # of the repository. The app's other pages (PAGES in app.js) get a copy of
 # index.html in their own folder, with <base href="../"> so it loads the same
-# files, and line/list/, line/add/ or line/scan/ open directly.
+# files, and line/summary/, line/list/, line/add/ or line/scan/ open directly.
 name: Publish LINE mini app
 
 on:
@@ -42,7 +42,7 @@ jobs:
           fi
           mkdir -p _site/line
           cp -R line/miniapp/. _site/line/
-          for page in list add scan; do
+          for page in summary list add scan; do
             mkdir -p "_site/line/$page"
             sed 's|<head>|<head>\n  <base href="../">|' _site/line/index.html > "_site/line/$page/index.html"
             grep -q '<base href="../">' "_site/line/$page/index.html"
